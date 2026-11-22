@@ -978,6 +978,7 @@ struct ContentView: View {
         .onChange(of: serviceManager.isServiceRunning) { _, isRunning in
             if !isRunning {
                 sidebarSearchQuery = ""
+                containerManager.clearServiceSnapshot()
             }
         }
         // A flat wash of brand purple across the whole sidebar (opt-out via

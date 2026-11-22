@@ -1182,6 +1182,18 @@ class ContainerizationWrapper: ObservableObject {
         }
     }
 
+    /// Forgets everything listed from the service once it stops. Only the
+    /// container refresh clears its list on failure; machines, images,
+    /// networks and volumes would otherwise keep showing the last snapshot.
+    func clearServiceSnapshot() {
+        containers = []
+        systemContainers = []
+        images = []
+        machines = []
+        networks = []
+        volumes = []
+    }
+
     // MARK: - Machine Management
 
     func refreshMachines() async {
