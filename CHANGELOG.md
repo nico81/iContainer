@@ -5,6 +5,13 @@ All notable changes to iContainer will be documented in this file.
 The format follows Keep a Changelog, and versions use semantic versioning:
 `MAJOR.MINOR.PATCH`.
 
+## [Unreleased]
+
+### Fixed
+- Stopping the container service left the last machines, image count,
+  networks and volumes on the home screen and in the sidebar; they now
+  clear along with the containers.
+
 ## [2.7.0] - 2026-11-18
 
 ### Added
