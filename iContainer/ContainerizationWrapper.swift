@@ -393,6 +393,16 @@ class ContainerizationWrapper: ObservableObject {
         }
     }
 
+    /// JSON first (exact bytes, `cpuUtilization`); the table only when the
+    /// JSON is unavailable or carries no CPU figure (older CLIs).
+    func fetchContainerStats(containerId: String) async -> String? {
+        if let json = try? await runCommand(["stats", "--format", "json", "--no-stream", containerId]),
+           parseContainerStats(json)?.cpuPercentValue != nil {
+            return json
+        }
+        return try? await runCommand(["stats", "--no-stream", containerId])
+    }
+
     /// Fetches and records a single service-wide aggregate stats sample.
     /// Uses `container stats --no-stream` with no arguments — Apple's CLI
     /// returns one row per running container in a single shot, which is the
@@ -407,6 +417,11 @@ class ContainerizationWrapper: ObservableObject {
             || systemContainers.contains { $0.status == .running }
         guard anyRunning else {
             statsStore.clearServiceHistory()
+            return
+        }
+        if let json = try? await runCommand(["stats", "--format", "json", "--no-stream"]),
+           let parsed = parseServiceStats(json), json.contains("\"cpuUtilization\"") {
+            statsStore.recordService(stats: parsed)
             return
         }
         do {
@@ -1138,21 +1153,6 @@ class ContainerizationWrapper: ObservableObject {
             ["logs"] + ["-n", "\(tail ?? 200)"] + [containerId],
             ["logs"] + ["--tail", "\(tail ?? 200)"] + [containerId],
             ["log"] + tailArgs + [containerId]
-        ]
-        for args in commandOptions {
-            do {
-                return try await runCommand(args)
-            } catch {
-                continue
-            }
-        }
-        return nil
-    }
-
-    func fetchContainerStats(containerId: String) async -> String? {
-        let commandOptions: [[String]] = [
-            ["stats", "--no-stream", containerId],
-            ["stats", "--format", "json", "--no-stream", containerId]
         ]
         for args in commandOptions {
             do {

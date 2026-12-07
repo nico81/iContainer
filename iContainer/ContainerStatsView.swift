@@ -350,10 +350,44 @@ struct ServiceStats: Equatable {
     let blockWriteBytes: Int64
 }
 
-/// Parses the multi-row table output of `container stats --no-stream`
-/// (no arguments), returning the aggregate sums. Returns nil if the table
-/// has no data rows.
+/// Parses `container stats --no-stream` for every running container (no
+/// arguments) into aggregate sums: the JSON array of `--format json` (exact
+/// byte counts, `cpuUtilization`) or, failing that, the multi-row table.
+/// Returns nil when there are no rows.
 func parseServiceStats(_ output: String) -> ServiceStats? {
+    let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.hasPrefix("["),
+       let data = trimmed.data(using: .utf8),
+       let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+        return serviceStatsFromRows(rows)
+    }
+    return serviceStatsFromTable(trimmed)
+}
+
+private func serviceStatsFromRows(_ rows: [[String: Any]]) -> ServiceStats? {
+    guard !rows.isEmpty else { return nil }
+    func sum(_ keys: [String]) -> Int64 { rows.reduce(0) { $0 + (inspectInt64In($1, keys: keys) ?? 0) } }
+    let cpu = rows.reduce(0.0) { $0 + (cpuPercentFromUtilization($1) ?? 0) }
+    return ServiceStats(
+        runningContainerCount: rows.count,
+        cpuPercentValue: cpu,
+        memoryUsageBytes: sum(["memoryUsageBytes"]),
+        memoryLimitBytes: sum(["memoryLimitBytes"]),
+        netRxBytes: sum(["networkRxBytes"]),
+        netTxBytes: sum(["networkTxBytes"]),
+        blockReadBytes: sum(["blockReadBytes"]),
+        blockWriteBytes: sum(["blockWriteBytes"])
+    )
+}
+
+/// `cpuUtilization` (CLI ≥ 1.7) counts cores in use — 1.0 is one full core,
+/// the table's "100.00%" — so ×100 gives the same per-core percentage.
+func cpuPercentFromUtilization(_ dict: [String: Any]) -> Double? {
+    guard let value = dict["cpuUtilization"] as? NSNumber else { return nil }
+    return value.doubleValue * 100
+}
+
+private func serviceStatsFromTable(_ output: String) -> ServiceStats? {
     let lines = output.components(separatedBy: .newlines).filter { !$0.isEmpty }
     guard lines.count >= 2 else { return nil }
     let header = lines[0]
@@ -428,8 +462,9 @@ func parseContainerStats(_ output: String) -> ContainerStats? {
 }
 
 private func statsFromDict(_ dict: [String: Any]) -> ContainerStats? {
-    let cpu = inspectStringIn(dict, keys: ["cpu", "cpuPercent", "cpu_percent", "cpuPct"]) ?? "-"
-    let cpuValue = parsePercent(cpu)
+    let cpuText = inspectStringIn(dict, keys: ["cpu", "cpuPercent", "cpu_percent", "cpuPct"])
+    let cpuValue = cpuPercentFromUtilization(dict) ?? cpuText.flatMap { parsePercent($0) }
+    let cpu = cpuValue.map { String(format: "%.2f%%", $0) } ?? cpuText ?? "-"
     let memUsageBytes = inspectInt64In(dict, keys: ["memoryUsageBytes", "memUsageBytes"])
     let memLimitBytes = inspectInt64In(dict, keys: ["memoryLimitBytes", "memLimitBytes"])
     let memUsage = formatUsageAndLimit(usageBytes: memUsageBytes, limitBytes: memLimitBytes)
