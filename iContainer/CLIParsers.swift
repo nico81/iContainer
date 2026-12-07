@@ -549,9 +549,15 @@ nonisolated extension CLIParsers {
             guard let section, let eq = line.firstIndex(of: "=") else { continue }
             let key = String(line[..<eq]).trimmingCharacters(in: .whitespaces)
             var value = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
-            if value.count >= 2,
-               (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'")) {
-                value = String(value.dropFirst().dropLast())
+            if value.hasPrefix("["), value.hasSuffix("]") {
+                // Inline array: `["1.1.1.1", "8.8.8.8"]` → `1.1.1.1, 8.8.8.8`.
+                value = value.dropFirst().dropLast()
+                    .split(separator: ",")
+                    .map { stripPropertyQuotes($0.trimmingCharacters(in: .whitespaces)) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: ", ")
+            } else {
+                value = stripPropertyQuotes(value)
             }
             guard !key.isEmpty else { continue }
             result[section, default: [:]][key] = value
@@ -559,10 +565,71 @@ nonisolated extension CLIParsers {
         return result
     }
 
+    private static func stripPropertyQuotes(_ value: String) -> String {
+        if value.count >= 2,
+           (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'")) {
+            return String(value.dropFirst().dropLast())
+        }
+        return value
+    }
+
+    /// Parses `container system property list --format json` into the same
+    /// `[section: [key: value]]` shape as `parseSystemProperties`. Nested
+    /// tables become dotted sections (`container.dns`), arrays are joined
+    /// with `", "`. Returns `nil` when the output is not a JSON object, so
+    /// callers can fall back to the text format of older CLIs.
+    static func parseSystemPropertiesJSON(_ output: String) -> [String: [String: String]]? {
+        guard let data = output.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        var result: [String: [String: String]] = [:]
+        func walk(_ dict: [String: Any], section: String) {
+            if result[section] == nil { result[section] = [:] }
+            for (key, value) in dict {
+                if let nested = value as? [String: Any] {
+                    walk(nested, section: "\(section).\(key)")
+                } else {
+                    result[section, default: [:]][key] = propertyText(value)
+                }
+            }
+        }
+        for (section, value) in root {
+            if let dict = value as? [String: Any] { walk(dict, section: section) }
+        }
+        return result
+    }
+
+    private static func propertyText(_ value: Any) -> String {
+        if let string = value as? String { return string }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return number.boolValue ? "true" : "false" }
+            return number.stringValue
+        }
+        if let array = value as? [Any] { return array.map(propertyText).joined(separator: ", ") }
+        return "\(value)"
+    }
+
     /// `container CLI version 1.4.1 (build: release, commit: 9a8917c)` → `1.4.1`.
     static func parseCLIVersion(_ output: String) -> String? {
         regexFirstMatch(in: output, pattern: #"version\s+v?(\d+(?:\.\d+)+)"#)
             ?? regexFirstMatch(in: output, pattern: #"(\d+\.\d+(?:\.\d+)+)"#)
+    }
+
+    /// The DNS settings the service applies, from the parsed property list:
+    /// `[dns]` (the Mac's local domain) and `[container.dns]` (defaults for
+    /// new containers, CLI ≥ 1.7). Empty values become `nil`.
+    static func serviceDNSDefaults(from props: [String: [String: String]]) -> ServiceDNSDefaults {
+        func value(_ section: String, _ key: String) -> String? {
+            guard let raw = props[section]?[key]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
+            return raw
+        }
+        return ServiceDNSDefaults(
+            localDomain: value("dns", "domain"),
+            hasContainerDefaults: props["container.dns"] != nil,
+            domain: value("container.dns", "domain"),
+            nameservers: value("container.dns", "nameservers"),
+            searchDomains: value("container.dns", "searchDomains"),
+            options: value("container.dns", "options")
+        )
     }
 
     /// The DNS domain the container service registers container names under
@@ -574,4 +641,16 @@ nonisolated extension CLIParsers {
         guard let domain, !domain.isEmpty else { return nil }
         return domain
     }
+}
+
+/// See `CLIParsers.serviceDNSDefaults(from:)`.
+nonisolated struct ServiceDNSDefaults: Sendable, Equatable {
+    /// `[dns] domain`: container names resolve as `name.<domain>` on the Mac.
+    var localDomain: String?
+    /// The service knows `[container.dns]` (CLI ≥ 1.7), even if it's empty.
+    var hasContainerDefaults: Bool
+    var domain: String? = nil
+    var nameservers: String? = nil
+    var searchDomains: String? = nil
+    var options: String? = nil
 }

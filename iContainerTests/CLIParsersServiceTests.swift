@@ -300,4 +300,51 @@ images.total        27
         XCTAssertNil(CLIParsers.systemDNSDomain(from: ""))
         XCTAssertNil(CLIParsers.systemDNSDomain(from: "[dns]\ndomain = \"\""))
     }
+
+    func testParseSystemPropertiesTextInlineArrays() {
+        let output = """
+        [container.dns]
+        nameservers = ["1.1.1.1", "8.8.8.8"]
+        options = ['ndots:2']
+        searchDomains = []
+        """
+        let props = CLIParsers.parseSystemProperties(output)
+        XCTAssertEqual(props["container.dns"]?["nameservers"], "1.1.1.1, 8.8.8.8")
+        XCTAssertEqual(props["container.dns"]?["options"], "ndots:2")
+        XCTAssertEqual(props["container.dns"]?["searchDomains"], "")
+    }
+
+    // CLI 1.7.1 `container system property list --format json` (trimmed).
+    func testParseSystemPropertiesJSONNestedSectionsAndArrays() throws {
+        let output = """
+        {"build":{"cpus":2,"memory":"2048mb","rosetta":true},"container":{"cpus":4,"dns":{"nameservers":["1.1.1.1","8.8.8.8"],"searchDomains":["lan"],"options":["ndots:2"]},"memory":"1gb"},"dns":{"domain":"test"},"network":{}}
+        """
+        let props = try XCTUnwrap(CLIParsers.parseSystemPropertiesJSON(output))
+        XCTAssertEqual(props["build"]?["cpus"], "2")
+        XCTAssertEqual(props["build"]?["rosetta"], "true")
+        XCTAssertEqual(props["container"]?["memory"], "1gb")
+        XCTAssertNil(props["container"]?["dns"], "nested table becomes its own section")
+        XCTAssertEqual(props["container.dns"]?["nameservers"], "1.1.1.1, 8.8.8.8")
+        XCTAssertEqual(props["network"], [:])
+
+        let dns = CLIParsers.serviceDNSDefaults(from: props)
+        XCTAssertEqual(dns, ServiceDNSDefaults(localDomain: "test", hasContainerDefaults: true, domain: nil,
+                                               nameservers: "1.1.1.1, 8.8.8.8", searchDomains: "lan", options: "ndots:2"))
+    }
+
+    func testParseSystemPropertiesJSONRejectsText() {
+        XCTAssertNil(CLIParsers.parseSystemPropertiesJSON("[dns]\ndomain = \"test\""))
+        XCTAssertNil(CLIParsers.parseSystemPropertiesJSON(""))
+    }
+
+    func testServiceDNSDefaultsEmptyAndOlderCLI() throws {
+        // 1.7.1 with nothing configured: `[container.dns]` exists but is empty.
+        let current = try XCTUnwrap(CLIParsers.parseSystemPropertiesJSON(#"{"container":{"cpus":4,"dns":{}},"dns":{}}"#))
+        XCTAssertEqual(CLIParsers.serviceDNSDefaults(from: current),
+                       ServiceDNSDefaults(localDomain: nil, hasContainerDefaults: true))
+        // Older CLIs have no `[container.dns]` at all.
+        let older = CLIParsers.parseSystemProperties("[container]\ncpus = 4\n\n[dns]\ndomain = \"test\"")
+        XCTAssertEqual(CLIParsers.serviceDNSDefaults(from: older),
+                       ServiceDNSDefaults(localDomain: "test", hasContainerDefaults: false))
+    }
 }

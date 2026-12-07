@@ -142,6 +142,7 @@ struct ServiceDetailView: View {
 
                     if !serviceManager.systemProperties.isEmpty {
                         serviceDefaultsSection
+                        dnsDefaultsSection
                     }
 
                     DetailSection(title: "Status Output", icon: "terminal") {
@@ -630,7 +631,9 @@ struct ServiceDetailView: View {
         let order = ["container", "build", "machine", "kernel", "vminit", "dns", "registry", "network"]
         let titles = ["container": "Container defaults", "build": "Build defaults", "machine": "Machine defaults",
                       "kernel": "Kernel", "vminit": "VM init", "dns": "DNS", "registry": "Registry", "network": "Network"]
-        let sections = order.filter { !(props[$0] ?? [:]).isEmpty } + props.keys.filter { !order.contains($0) && !(props[$0] ?? [:]).isEmpty }.sorted()
+        // DNS has its own section (`dnsDefaultsSection`).
+        let shown = props.filter { !$0.value.isEmpty && $0.key != "dns" && !$0.key.hasSuffix(".dns") }
+        let sections = order.filter { shown[$0] != nil } + shown.keys.filter { !order.contains($0) }.sorted()
         return DetailSection(title: "Service Defaults", icon: "slider.horizontal.3") {
             ForEach(sections, id: \.self) { section in
                 VStack(alignment: .leading, spacing: 4) {
@@ -642,16 +645,42 @@ struct ServiceDetailView: View {
                     }
                 }
             }
-            if (props["dns"] ?? [:])["domain"] == nil {
-                Text("No DNS domain: containers can only reach each other by IP. Add `[dns]` / `domain = \"test\"` to ~/.config/container/config.toml, restart the service, then run `sudo container system dns create test` once.")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .padding(.top, 4)
-            }
-            Text("Edit these in ~/.config/container/config.toml (or `container system property set`); changes apply after a service restart.")
+            Text("Edit these in ~/.config/container/config.toml; changes apply after a service restart.")
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .padding(.top, 2)
+        }
+    }
+
+    /// `[dns]` (the Mac's local domain) and `[container.dns]` (what new
+    /// containers get unless created with explicit DNS flags). Unset values
+    /// show what the runtime falls back to.
+    private var dnsDefaultsSection: some View {
+        let dns = CLIParsers.serviceDNSDefaults(from: serviceManager.systemProperties)
+        return DetailSection(title: "DNS", icon: "globe") {
+            DetailRow(label: "Local domain", value: dns.localDomain ?? "None")
+            if dns.localDomain == nil {
+                Text("No DNS domain: containers can only reach each other by IP. Add `[dns]` / `domain = \"test\"` to ~/.config/container/config.toml, restart the service, then run `sudo container system dns create test` once.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            } else if let domain = dns.localDomain {
+                Text("Container names resolve as `<name>.\(domain)` from the Mac and from other containers.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            if dns.hasContainerDefaults {
+                Text("New containers")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 4)
+                DetailRow(label: "Nameservers", value: dns.nameservers ?? "Network gateway (automatic)", isMonospaced: dns.nameservers != nil)
+                DetailRow(label: "Search domains", value: dns.searchDomains ?? "None", isMonospaced: dns.searchDomains != nil)
+                DetailRow(label: "Options", value: dns.options ?? "None", isMonospaced: dns.options != nil)
+                DetailRow(label: "Domain", value: dns.domain ?? dns.localDomain.map { "\($0) (local domain)" } ?? "None")
+                Text("Used when a container is created without `--dns`, `--dns-search`, `--dns-option` or `--dns-domain`. Set them under `[container.dns]` (`nameservers`, `searchDomains`, `options`, `domain`) in ~/.config/container/config.toml, then restart the service. Existing containers keep the DNS they were created with.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .padding(.top, 2)
+            }
         }
     }
 

@@ -101,14 +101,22 @@ class ServiceManager: ObservableObject {
         if parsed != cliVersion { cliVersion = parsed }
     }
 
-    /// Reads `container system property list` (TOML, cheap).
+    /// Reads `container system property list` (cheap). JSON first, so
+    /// nested tables (`[container.dns]`) and arrays come out intact; older
+    /// CLIs without `--format json` fall back to the TOML text.
     func refreshSystemProperties() async {
         guard Self.resolveCLIPath() != nil else { return }
-        let result = try? await Task.detached(priority: .utility) {
-            try Self.runCommandBlocking(["system", "property", "list"])
+        let parsed: [String: [String: String]]? = await Task.detached(priority: .utility) {
+            if let json = try? Self.runCommandBlocking(["system", "property", "list", "--format", "json"]),
+               json.status == 0,
+               let parsed = CLIParsers.parseSystemPropertiesJSON(json.output) {
+                return parsed
+            }
+            guard let text = try? Self.runCommandBlocking(["system", "property", "list"]),
+                  text.status == 0 else { return nil }
+            return CLIParsers.parseSystemProperties(text.output)
         }.value
-        guard let result, result.status == 0 else { return }
-        let parsed = CLIParsers.parseSystemProperties(result.output)
+        guard let parsed else { return }
         if parsed != systemProperties { systemProperties = parsed }
     }
 

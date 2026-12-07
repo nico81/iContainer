@@ -147,19 +147,13 @@ struct ContainerInfoView: View {
                                     if let domain = dns.domain {
                                         DetailRow(label: "Domain", value: domain)
                                     }
-                                    if !dns.nameservers.isEmpty {
-                                        DetailRow(label: "Nameservers", value: dns.nameservers.joined(separator: ", "))
-                                    }
+                                    // Empty nameservers: the runtime points the resolver at the network's gateway.
+                                    DetailRow(label: "Nameservers", value: dns.nameservers.isEmpty ? "Network gateway (automatic)" : dns.nameservers.joined(separator: ", "))
                                     if !dns.searchDomains.isEmpty {
                                         DetailRow(label: "Search", value: dns.searchDomains.joined(separator: ", "))
                                     }
                                     if !dns.options.isEmpty {
                                         DetailRow(label: "Options", value: dns.options.joined(separator: ", "))
-                                    }
-                                    if dns.domain == nil, dns.nameservers.isEmpty, dns.searchDomains.isEmpty, dns.options.isEmpty {
-                                        Text("Uses the container service's DNS defaults.")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
                                     }
                                 }
                             }

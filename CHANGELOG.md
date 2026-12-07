@@ -7,6 +7,22 @@ The format follows Keep a Changelog, and versions use semantic versioning:
 
 ## [Unreleased]
 
+### Added
+- **DNS on the Service page.** A dedicated *DNS* section shows the Mac's
+  local domain (`[dns]`) and, with CLI 1.7 or later, the defaults new
+  containers get from `[container.dns]` (nameservers, search domains,
+  options, domain). Unset values show what the runtime actually uses (the
+  network gateway as nameserver, the local domain as domain). Service
+  properties are now read as JSON, so nested tables and lists display
+  cleanly.
+
+### Changed
+- **Stats read the CLI's JSON.** CPU comes from `cpuUtilization` and
+  memory, network and disk figures from exact byte counts, for single
+  containers and the service totals; older CLIs fall back to the table.
+- A container's DNS card now shows *Network gateway (automatic)* when it
+  has no explicit nameservers, instead of a generic note.
+
 ### Fixed
 - Stopping the container service left the last machines, image count,
   networks and volumes on the home screen and in the sidebar; they now
