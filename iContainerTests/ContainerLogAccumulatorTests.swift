@@ -52,4 +52,33 @@ final class ContainerLogAccumulatorTests: XCTestCase {
             "2026-06-25T09:00:02Z after\nuntimestamped after clear"
         )
     }
+
+    // nginx-style lines (no RFC 3339 timestamp): Clear used to bring the
+    // whole tail back on the next poll.
+    func testClearWithUntimestampedLinesShowsOnlyNewOnes() {
+        var accumulator = ContainerLogAccumulator()
+        accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready")
+        accumulator.clear(at: Date())
+        accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready")
+        XCTAssertEqual(accumulator.text, "")
+        accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready\nGET / 200")
+        XCTAssertEqual(accumulator.text, "GET / 200")
+    }
+
+    // A full tail window slides once the log grows past it.
+    func testSlidingTailWindowAppendsOnlyNewLines() {
+        var accumulator = ContainerLogAccumulator()
+        accumulator.ingest("a\nb\nc\nd")
+        accumulator.ingest("c\nd\ne\nf")
+        XCTAssertEqual(accumulator.text, "a\nb\nc\nd\ne\nf")
+        accumulator.ingest("c\nd\ne\nf")
+        XCTAssertEqual(accumulator.text, "a\nb\nc\nd\ne\nf", "unchanged tail adds nothing")
+    }
+
+    func testRepeatedLinesUseTheLongestOverlap() {
+        var accumulator = ContainerLogAccumulator()
+        accumulator.ingest("ping\nping")
+        accumulator.ingest("ping\nping\nping")
+        XCTAssertEqual(accumulator.text, "ping\nping\nping")
+    }
 }

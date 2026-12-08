@@ -46,6 +46,12 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   them with "No logs available") and says it's retrying.
 
 ### Fixed
+- **Logs: Clear brought the old lines back** on the next refresh for any
+  image that doesn't print RFC 3339 timestamps (nginx and most others).
+  Clear now hides everything shown so far and only new lines appear.
+- **Logs: lines repeated** once a busy container's log outgrew the
+  200-line window the tab polls; new lines are now matched against the
+  sliding window.
 - Stopping the container service left the last machines, image count,
   networks and volumes on the home screen and in the sidebar; they now
   clear along with the containers.

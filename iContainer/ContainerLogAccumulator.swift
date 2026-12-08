@@ -34,10 +34,12 @@ nonisolated struct ContainerLogAccumulator {
         text = "No logs available."
     }
 
+    /// Empties the view. The last snapshot is kept as the baseline, so the
+    /// next poll appends only lines that arrive after the clear — whether
+    /// or not they carry a timestamp (most images don't use RFC 3339).
     mutating func clear(at date: Date) {
         text = ""
         lastClearDate = date
-        lastSnapshotLines.removeAll()
     }
 
     private mutating func append(_ lines: [String]) {
@@ -50,21 +52,20 @@ nonisolated struct ContainerLogAccumulator {
         }
     }
 
+    /// Lines of `current` after its overlap with the end of `previous`.
+    /// Each poll returns the last N lines, so once the log outgrows N the
+    /// window slides: `previous = [a b c d]`, `current = [c d e f]` → `[e f]`.
+    /// No overlap at all means everything is new (a gap bigger than N, or
+    /// a recreated container).
     private func deltaLines(previous: [String], current: [String]) -> [String] {
-        let prefixCount = commonPrefixCount(previous, current)
-        if prefixCount < current.count {
-            return Array(current.dropFirst(prefixCount))
+        let maxOverlap = min(previous.count, current.count)
+        guard maxOverlap > 0 else { return current }
+        for overlap in stride(from: maxOverlap, through: 1, by: -1)
+        where previous[previous.count - overlap] == current[0]
+            && previous[(previous.count - overlap)...].elementsEqual(current[..<overlap]) {
+            return Array(current.dropFirst(overlap))
         }
-        return []
-    }
-
-    private func commonPrefixCount(_ a: [String], _ b: [String]) -> Int {
-        let count = min(a.count, b.count)
-        var idx = 0
-        while idx < count, a[idx] == b[idx] {
-            idx += 1
-        }
-        return idx
+        return current
     }
 
     private func lineTimestamp(_ line: String) -> Date {
