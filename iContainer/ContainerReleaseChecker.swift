@@ -60,12 +60,11 @@ final class ContainerReleaseChecker: ObservableObject {
     /// so we don't pester the user repeatedly during the same session.
     private var alertedAboutVersion: String?
 
-    /// CLI version whose "newer than tested" banner was dismissed. Kept
-    /// across launches (unlike `alertedAboutVersion`): the banner is
-    /// informational, and it comes back only for a newer CLI.
-    @Published private(set) var dismissedCompatibilityVersion: String? =
-        UserDefaults.standard.string(forKey: ContainerReleaseChecker.dismissedCompatibilityKey)
-    private static let dismissedCompatibilityKey = "cliCompatibility.dismissedVersion"
+    /// CLI version whose "newer than tested" banner was dismissed. Session
+    /// only, like `alertedAboutVersion`: while an untested CLI is in use the
+    /// banner returns at every launch (it's inline, not a popup), and a
+    /// newer CLI brings it back right away.
+    @Published private(set) var dismissedCompatibilityVersion: String?
 
     /// The installed CLI is newer than the tested one and the banner hasn't
     /// been dismissed for it.
@@ -76,7 +75,6 @@ final class ContainerReleaseChecker: ObservableObject {
     func dismissCompatibilityWarning() {
         guard let installedVersion else { return }
         dismissedCompatibilityVersion = installedVersion
-        UserDefaults.standard.set(installedVersion, forKey: Self.dismissedCompatibilityKey)
     }
 
     static let releasesPageURL = URL(string: "https://github.com/apple/container/releases")!

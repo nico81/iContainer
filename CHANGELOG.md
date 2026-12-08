@@ -40,8 +40,8 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   CLI is newer than the release this version of iContainer was verified
   with (1.7.1), the home screen and the Service page say so: some output
   may not be read correctly, with a link to report issues. *Dismiss*
-  remembers the version, so it returns only for an even newer CLI. The
-  Service page always shows the tested version.
+  hides it until iContainer is reopened (or an even newer CLI arrives).
+  The Service page always shows the tested version.
 
 ### Changed
 - **Stats read the CLI's JSON.** CPU comes from `cpuUtilization` and

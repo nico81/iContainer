@@ -261,8 +261,8 @@ struct ServiceStoppedBanner: View {
 // MARK: - CLI newer than tested
 
 /// Dismissible note shown when the installed `container` CLI is newer than
-/// `CLICompatibility.maxTestedCLIVersion`. Non-blocking; dismissing
-/// remembers the version, so a later CLI brings it back.
+/// `CLICompatibility.maxTestedCLIVersion`. Non-blocking; *Dismiss* hides
+/// it until the app is reopened or an even newer CLI shows up.
 struct CLICompatibilityBanner: View {
     @EnvironmentObject var releaseChecker: ContainerReleaseChecker
 
