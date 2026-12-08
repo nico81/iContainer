@@ -496,6 +496,7 @@ struct ContainerActionsRow: View {
 /// reuse it.
 struct ContainerHeaderView: View {
     let details: ContainerDetails
+    @EnvironmentObject var serviceManager: ServiceManager
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -504,7 +505,9 @@ struct ContainerHeaderView: View {
                     .font(.largeTitle)
                     .fontWeight(.bold)
                 Spacer()
-                StatusBadge(status: details.status ?? "unknown")
+                // Stopping the service stops every container; the cached
+                // details would still say "running".
+                StatusBadge(status: serviceManager.isServiceRunning ? (details.status ?? "unknown") : "stopped")
             }
             Text("ID: \(details.configuration?.id ?? "-")")
                 .font(.caption)

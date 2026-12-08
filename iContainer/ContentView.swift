@@ -141,6 +141,12 @@ struct ContentView: View {
     @State private var isLoadingContainerEditSettings = false
     @State private var isSavingContainerEdit = false
     @State private var selection: SidebarSelection?
+    /// The container or machine page open when the service stopped. The
+    /// sidebar `List` drops `selection` as soon as that row disappears with
+    /// the emptied lists, so the detail column falls back to this and keeps
+    /// the page (with its "service stopped" banner). Restored into
+    /// `selection` when the service is back and the item is listed again.
+    @State private var selectionWhileServiceStopped: SidebarSelection?
     @State private var sidebarSearchQuery: String = ""
     @AppStorage(SettingsManager.Keys.containerStatusFilter) private var containerStatusFilter: ContainerStatusFilter = .all
     @State private var showingContainerFilterPopover = false
@@ -453,6 +459,7 @@ struct ContentView: View {
         // App-scope command menu can enable/disable items based on
         // the currently-selected container.
         .onChange(of: selection) { newValue in
+            if newValue != nil { selectionWhileServiceStopped = nil }
             switch newValue {
             case .container(let target):
                 appNavigation.selectedContainerID = target.id
@@ -492,6 +499,7 @@ struct ContentView: View {
             }
         }
         .onReceive(appNavigation.$overviewRequestID.dropFirst()) { _ in
+            selectionWhileServiceStopped = nil
             selection = nil
         }
         .onChange(of: containerManager.containers) { _, newContainers in
@@ -499,6 +507,7 @@ struct ContentView: View {
             // from sidebar / menu bar / Container menu), fall back to the
             // overview so the detail pane doesn't show a "cannot load"
             // error for a container that no longer exists.
+            restoreSelectionKeptWhileServiceStopped()
             // While the service is down the lists are emptied on purpose;
             // keep the page open (it shows a "service stopped" banner).
             guard serviceManager.isServiceRunning,
@@ -509,6 +518,7 @@ struct ContentView: View {
         }
         .onChange(of: containerManager.machines) { _, newMachines in
             // Same fallback for a machine deleted while it was selected.
+            restoreSelectionKeptWhileServiceStopped()
             guard serviceManager.isServiceRunning,
                   case .machine(let target) = selection else { return }
             if !newMachines.contains(where: { $0.id == target.id }) {
@@ -965,7 +975,13 @@ struct ContentView: View {
             )
         }
         .onChange(of: serviceManager.isServiceRunning) { _, isRunning in
-            if !isRunning {
+            if isRunning {
+                restoreSelectionKeptWhileServiceStopped()
+            } else {
+                switch selection {
+                case .container, .machine: selectionWhileServiceStopped = selection
+                default: break
+                }
                 sidebarSearchQuery = ""
                 containerManager.clearServiceSnapshot()
             }
@@ -1007,9 +1023,28 @@ struct ContentView: View {
         }
     }
 
+    /// Service back: select again the page kept while it was stopped, once
+    /// its item is listed (lists and status refresh in either order). If
+    /// the lists came back without it, it's gone: let the page go.
+    private func restoreSelectionKeptWhileServiceStopped() {
+        guard serviceManager.isServiceRunning, let kept = selectionWhileServiceStopped else { return }
+        switch kept {
+        case .container(let target):
+            guard !containerManager.containers.isEmpty else { return }
+            selectionWhileServiceStopped = nil
+            if containerManager.containers.contains(where: { $0.id == target.id }) { selection = kept }
+        case .machine(let target):
+            guard !containerManager.machines.isEmpty else { return }
+            selectionWhileServiceStopped = nil
+            if containerManager.machines.contains(where: { $0.id == target.id }) { selection = kept }
+        default:
+            selectionWhileServiceStopped = nil
+        }
+    }
+
     @ViewBuilder
     private var detailView: some View {
-        switch selection {
+        switch selection ?? selectionWhileServiceStopped {
         case .service:
             ServiceDetailView()
         case .container(let target):

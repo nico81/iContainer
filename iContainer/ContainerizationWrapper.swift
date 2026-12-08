@@ -601,8 +601,11 @@ class ContainerizationWrapper: ObservableObject {
                 notifyStatusTransitions(for: newContainers)
             }
         } catch {
+            // Keep the last known list (as machines do). A failure usually
+            // means the service just went down; `clearServiceSnapshot()`
+            // empties the lists once the status check confirms it, and an
+            // early empty list would close the open container page.
             logger.error("Failed to refresh containers: \(error)")
-            self.containers = []
         }
     }
 
