@@ -8,16 +8,12 @@ import Foundation
 nonisolated struct ContainerLogAccumulator {
     private(set) var text: String = ""
     private var lastSnapshotLines: [String] = []
-    private var lastClearDate: Date = .distantPast
 
     mutating func ingest(_ output: String) {
         let lines = output
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .components(separatedBy: .newlines)
             .filter { !$0.isEmpty }
-            .filter { line in
-                lineTimestamp(line) >= lastClearDate
-            }
 
         let delta: [String]
         if lastSnapshotLines.isEmpty && text.isEmpty {
@@ -34,12 +30,14 @@ nonisolated struct ContainerLogAccumulator {
         text = "No logs available."
     }
 
-    /// Empties the view. The last snapshot is kept as the baseline, so the
-    /// next poll appends only lines that arrive after the clear — whether
-    /// or not they carry a timestamp (most images don't use RFC 3339).
-    mutating func clear(at date: Date) {
+    /// Empties the view. The last snapshot stays as the baseline, so the
+    /// next poll appends only lines that arrive after the clear. No
+    /// timestamp filtering: most images don't print RFC 3339 times, and the
+    /// boot log mixes timestamped vminitd lines with bare kernel lines — a
+    /// filter applied to one snapshot but not the other broke the overlap
+    /// and brought cleared lines back.
+    mutating func clear() {
         text = ""
-        lastClearDate = date
     }
 
     private mutating func append(_ lines: [String]) {
@@ -66,28 +64,5 @@ nonisolated struct ContainerLogAccumulator {
             return Array(current.dropFirst(overlap))
         }
         return current
-    }
-
-    private func lineTimestamp(_ line: String) -> Date {
-        if let parsed = parseRFC3339(line) {
-            return parsed
-        }
-        return lastClearDate
-    }
-
-    private func parseRFC3339(_ line: String) -> Date? {
-        let pattern = #"^\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s"#
-        guard let match = line.range(of: pattern, options: .regularExpression) else {
-            return nil
-        }
-        let token = String(line[match]).trimmingCharacters(in: .whitespaces)
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: token) {
-            return date
-        }
-        let isoNoFrac = ISO8601DateFormatter()
-        isoNoFrac.formatOptions = [.withInternetDateTime]
-        return isoNoFrac.date(from: token)
     }
 }

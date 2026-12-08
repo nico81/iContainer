@@ -35,12 +35,11 @@ final class ContainerLogAccumulatorTests: XCTestCase {
         )
     }
 
-    func testClearDropsOlderTimestampedLinesButKeepsNewUntimestampedLines() throws {
+    func testClearHidesTimestampedLinesAndKeepsNewOnes() {
         var accumulator = ContainerLogAccumulator()
         accumulator.ingest("2026-06-25T09:00:00Z before")
-        let clearDate = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-06-25T09:00:01Z"))
 
-        accumulator.clear(at: clearDate)
+        accumulator.clear()
         accumulator.ingest("""
         2026-06-25T09:00:00Z before
         2026-06-25T09:00:02Z after
@@ -53,12 +52,29 @@ final class ContainerLogAccumulatorTests: XCTestCase {
         )
     }
 
+    // `logs --boot`: timestamped vminitd lines mixed with bare kernel lines.
+    func testClearOnMixedBootLogStaysEmpty() {
+        let boot = """
+        2026-12-07T21:35:21.051Z warning vminitd: memory threshold exceeded
+        [  313.476012] EXT4-fs (vdb): unmounting filesystem.
+        2026-12-07T21:35:21.063Z info vminitd: id: nginx started managed process
+        [  314.000001] random: crng init done
+        """
+        var accumulator = ContainerLogAccumulator()
+        accumulator.ingest(boot)
+        accumulator.clear()
+        accumulator.ingest(boot)
+        XCTAssertEqual(accumulator.text, "")
+        accumulator.ingest(boot + "\n[  320.5] new kernel line")
+        XCTAssertEqual(accumulator.text, "[  320.5] new kernel line")
+    }
+
     // nginx-style lines (no RFC 3339 timestamp): Clear used to bring the
     // whole tail back on the next poll.
     func testClearWithUntimestampedLinesShowsOnlyNewOnes() {
         var accumulator = ContainerLogAccumulator()
         accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready")
-        accumulator.clear(at: Date())
+        accumulator.clear()
         accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready")
         XCTAssertEqual(accumulator.text, "")
         accumulator.ingest("2026/12/08 17:37:13 [notice] start\n2026/12/08 17:37:14 [notice] ready\nGET / 200")

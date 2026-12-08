@@ -68,7 +68,7 @@ struct ContainerLogsView: View {
                             }
                             .disabled(isLoadingLogs || isFollowing || !serviceManager.isServiceRunning)
                             Button("Clear") {
-                                logAccumulator.clear(at: Date())
+                                logAccumulator.clear()
                             }
                             Button("Copy") {
                                 NSPasteboard.general.clearContents()
