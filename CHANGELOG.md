@@ -7,6 +7,8 @@ The format follows Keep a Changelog, and versions use semantic versioning:
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-08
+
 ### Added
 - **DNS on the Service page.** A dedicated *DNS* section shows the Mac's
   local domain (`[dns]`) and, with CLI 1.7 or later, the defaults new
@@ -15,12 +17,10 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   network gateway as nameserver, the local domain as domain). Service
   properties are now read as JSON, so nested tables and lists display
   cleanly.
-
 - **Drag files out of a volume.** In the volume browser, drag a file or
   folder to the Finder (or the Desktop) to copy it to the Mac; dragging a
   selected row takes the whole selection. The copy starts only when you
   drop, with progress and Cancel in the browser.
-
 - **Boot log.** The container *Logs* tab has an *Output / Boot* switch:
   *Boot* shows the kernel and init log of the container's VM
   (`container logs --boot`), also for stopped containers. *Explain* works
@@ -35,7 +35,6 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   banner with *Start Service*, instead of jumping back to the overview.
   Shell tabs say the service is stopped and offer to start it; logs keep
   their last lines, pause, and resume on their own.
-
 - **"Newer CLI than tested" notice.** When the installed Apple container
   CLI is newer than the release this version of iContainer was verified
   with (1.7.1), the home screen and the Service page say so: some output
@@ -62,6 +61,9 @@ The format follows Keep a Changelog, and versions use semantic versioning:
 - Stopping the container service left the last machines, image count,
   networks and volumes on the home screen and in the sidebar; they now
   clear along with the containers.
+
+### Notes
+- Verified with Apple `container` CLI **1.7.1** on macOS 27.2.
 
 ## [2.7.0] - 2026-11-18
 
