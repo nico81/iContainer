@@ -7,6 +7,7 @@ struct ContainerShellView: View {
     let details: ContainerDetails?
     let containerId: String
     @EnvironmentObject var containerManager: ContainerizationWrapper
+    @EnvironmentObject var serviceManager: ServiceManager
     @StateObject private var session: TerminalSession
     @State private var isStartingContainer = false
 
@@ -38,6 +39,15 @@ struct ContainerShellView: View {
                     if isContainerRunning || session.isRunning {
                         TerminalPanel(session: session, startArguments: shellArguments)
                             .frame(height: max(320, proxy.size.height - 200))
+                    } else if !serviceManager.isServiceRunning {
+                        VStack(spacing: 12) {
+                            Image(systemName: "pause.circle").font(.largeTitle).foregroundColor(.secondary)
+                            Text("The container service is stopped, so the session ended. Start the service, then the container, to open a terminal again.")
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                            StartServiceButton(prominent: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 220)
                     } else {
                         VStack(spacing: 12) {
                             Image(systemName: "terminal").font(.largeTitle).foregroundColor(.secondary)

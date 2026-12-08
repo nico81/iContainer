@@ -7,6 +7,7 @@ struct ContainerDetailView: View {
     let containerId: String
     let initialTab: Int
     @EnvironmentObject var containerManager: ContainerizationWrapper
+    @EnvironmentObject var serviceManager: ServiceManager
     @State private var details: ContainerDetails?
     @State private var isLoading = true
     @State private var rawInspectText: String = ""
@@ -33,6 +34,7 @@ struct ContainerDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ServiceStoppedBanner()
             Group {
                 switch selectedTab {
                 case 0:
@@ -100,6 +102,11 @@ struct ContainerDetailView: View {
     }
 
     private func loadDetails() async {
+        // Service down: inspect would fail; keep the last known details.
+        guard serviceManager.isServiceRunning else {
+            isLoading = false
+            return
+        }
         details = await containerManager.inspectContainer(containerId: containerId)
         if let raw = await containerManager.inspectContainerRaw(containerId: containerId) {
             rawInspectText = raw.trimmingCharacters(in: .whitespacesAndNewlines)

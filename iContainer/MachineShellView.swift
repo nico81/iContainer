@@ -8,6 +8,7 @@ import SwiftUI
 struct MachineShellView: View {
     let machineId: String
     @EnvironmentObject var containerManager: ContainerizationWrapper
+    @EnvironmentObject var serviceManager: ServiceManager
     @StateObject private var session: TerminalSession
     @AppStorage("machineShell.runAsRoot") private var runAsRoot = false
     @State private var confirmingUserSwitch = false
@@ -43,6 +44,15 @@ struct MachineShellView: View {
                             )
                         )
                         .frame(height: max(320, proxy.size.height - 180))
+                    } else if !serviceManager.isServiceRunning {
+                        VStack(spacing: 12) {
+                            Image(systemName: "pause.circle").font(.largeTitle).foregroundColor(.secondary)
+                            Text("The container service is stopped, so the session ended. Start the service to boot the machine again.")
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                            StartServiceButton(prominent: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 220)
                     } else {
                         VStack(spacing: 12) {
                             Image(systemName: "terminal").font(.largeTitle).foregroundColor(.secondary)

@@ -163,6 +163,17 @@ class ContainerizationWrapper: ObservableObject {
         network.isBuiltin || !containers(onNetwork: network.name).isEmpty
     }
 
+    /// Anonymous volumes (`-v /path` without a name) that only `container`
+    /// uses. The CLI keeps them when the container is deleted, and with a
+    /// UUID for a name they're practically impossible to reattach.
+    func anonymousVolumes(ownedBy container: Container) -> [ContainerVolume] {
+        volumes.filter { volume in
+            volume.isAnonymous
+                && container.volumeNames.contains(volume.name)
+                && containers(usingVolume: volume.name).allSatisfy { $0.id == container.id }
+        }
+    }
+
     func isVolumeInUse(_ volume: ContainerVolume) -> Bool {
         !containers(usingVolume: volume.name).isEmpty
     }
@@ -772,6 +783,18 @@ class ContainerizationWrapper: ObservableObject {
         containers.first(where: { $0.id == containerId })?.name ?? containerId
     }
 
+    /// Deletes the container, then `volumes` (its anonymous volumes, when
+    /// the user chose to) once the container is really gone.
+    func deleteContainer(containerId: String, alsoDeletingVolumes volumes: [String]) async {
+        await deleteContainer(containerId: containerId)
+        guard !volumes.isEmpty,
+              !(containers + systemContainers).contains(where: { $0.id == containerId }) else { return }
+        await refreshVolumes()
+        for name in volumes {
+            await deleteVolume(name: name)
+        }
+    }
+
     func deleteContainer(containerId: String) async {
         if containerId.isEmpty {
             lastErrorMessage = "Cannot delete: container id is empty."
@@ -1140,7 +1163,15 @@ class ContainerizationWrapper: ObservableObject {
         return settings
     }
 
-    func fetchContainerLogs(containerId: String, tail: Int? = nil) async -> String? {
+    /// `boot`: the VM's boot log (kernel + vminitd, `logs --boot`) instead
+    /// of the container's stdio. Works for stopped containers too.
+    func fetchContainerLogs(containerId: String, tail: Int? = nil, boot: Bool = false) async -> String? {
+        if boot {
+            for args in [["logs", "--boot", "-n", "\(tail ?? 200)", containerId], ["logs", "--boot", containerId]] {
+                if let output = try? await runCommand(args) { return output }
+            }
+            return nil
+        }
         let tailArgs: [String]
         if let tail {
             tailArgs = ["--tail", "\(tail)"]

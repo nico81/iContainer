@@ -13,6 +13,10 @@ struct ContainerLogsView: View {
     let containerId: String
     let isActive: Bool
     @EnvironmentObject var containerManager: ContainerizationWrapper
+    @EnvironmentObject var serviceManager: ServiceManager
+    /// The last fetch failed while the service was up; the lines already
+    /// shown stay and polling retries.
+    @State private var fetchFailed = false
     @State private var logAccumulator = ContainerLogAccumulator()
     @State private var isLoadingLogs = false
     /// Single "Follow" toggle. When on: poll for new lines every refresh
@@ -24,6 +28,8 @@ struct ContainerLogsView: View {
     @State private var filterText = ""
     @State private var showingExplanation = false
     @State private var refreshTask: Task<Void, Never>?
+    /// Show the VM boot log (`container logs --boot`) instead of stdio.
+    @State private var showBootLog = false
     private let tailLines: Int = 200
 
     private let refreshIntervalNanos: UInt64 = 3_000_000_000
@@ -41,6 +47,14 @@ struct ContainerLogsView: View {
                 DetailSection(title: "Logs", icon: "doc.plaintext") {
                     VStack(spacing: 12) {
                         HStack(spacing: 12) {
+                            Picker("Log", selection: $showBootLog) {
+                                Text("Output").tag(false)
+                                Text("Boot").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                            .help("Output: what the container prints. Boot: the kernel and init log of its virtual machine.")
                             TextField("Filter", text: $filterText)
                                 .textFieldStyle(.roundedBorder)
                             ProgressView()
@@ -52,7 +66,7 @@ struct ContainerLogsView: View {
                             Button("Refresh") {
                                 Task { await refreshLogs() }
                             }
-                            .disabled(isLoadingLogs || isFollowing)
+                            .disabled(isLoadingLogs || isFollowing || !serviceManager.isServiceRunning)
                             Button("Clear") {
                                 logAccumulator.clear(at: Date())
                             }
@@ -71,6 +85,14 @@ struct ContainerLogsView: View {
                             }
                             .disabled(logAccumulator.text.isEmpty)
                             .help("Analyze these logs with on-device AI")
+                        }
+
+                        if !serviceManager.isServiceRunning {
+                            logsNotice("Logs paused: the container service is stopped. They resume on their own when it's running again.",
+                                       systemImage: "pause.circle.fill")
+                        } else if fetchFailed {
+                            logsNotice("Couldn't read new logs. Retrying every few seconds.",
+                                       systemImage: "exclamationmark.triangle.fill")
                         }
 
                         ScrollViewReader { proxy in
@@ -109,13 +131,24 @@ struct ContainerLogsView: View {
                 stopAutoRefresh()
             }
         }
+        .onChange(of: showBootLog) { _, _ in
+            logAccumulator = ContainerLogAccumulator()
+            Task { await refreshLogs() }
+        }
         .sheet(isPresented: $showingExplanation) {
             LogExplanationSheet(
-                subjectLabel: containerId,
+                subjectLabel: showBootLog ? "\(containerId) (boot log)" : containerId,
                 logs: filteredLogs,
                 onClose: { showingExplanation = false }
             )
         }
+    }
+
+    private func logsNotice(_ text: String, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var filteredLogs: String {
@@ -146,12 +179,22 @@ struct ContainerLogsView: View {
     }
 
     private func refreshLogs() async {
+        // Paused while the service is down: keep what's on screen.
+        guard serviceManager.isServiceRunning else { return }
         isLoadingLogs = true
         defer { isLoadingLogs = false }
-        if let output = await containerManager.fetchContainerLogs(containerId: containerId, tail: tailLines) {
+        let boot = showBootLog
+        let output = await containerManager.fetchContainerLogs(containerId: containerId, tail: tailLines, boot: boot)
+        // The picker may have flipped while this fetch ran.
+        guard boot == showBootLog else { return }
+        if let output {
             logAccumulator.ingest(output)
+            fetchFailed = false
         } else {
-            logAccumulator.replaceWithUnavailableMessage()
+            // Keep the lines already shown; only an empty view gets the
+            // placeholder.
+            fetchFailed = serviceManager.isServiceRunning
+            if logAccumulator.text.isEmpty { logAccumulator.replaceWithUnavailableMessage() }
         }
     }
 }

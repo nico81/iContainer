@@ -8,6 +8,7 @@ struct MachineDetailView: View {
     let initialTab: Int
     @EnvironmentObject var containerManager: ContainerizationWrapper
     @EnvironmentObject var appNavigation: AppNavigation
+    @EnvironmentObject var serviceManager: ServiceManager
     @State private var details: MachineDetails?
     @State private var isLoading = true
     @State private var selectedTab: Int
@@ -21,6 +22,7 @@ struct MachineDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ServiceStoppedBanner()
             Group {
                 switch selectedTab {
                 case 1:
@@ -177,6 +179,11 @@ struct MachineDetailView: View {
     }
 
     private func loadDetails() async {
+        // Service down: inspect would fail; keep the last known details.
+        guard serviceManager.isServiceRunning else {
+            isLoading = false
+            return
+        }
         details = await containerManager.inspectMachine(machineId: machineId)
         isLoading = false
     }

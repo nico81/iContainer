@@ -198,3 +198,62 @@ struct ScrollingSheet<Content: View, Footer: View>: View {
         }
     }
 }
+
+// MARK: - Container service stopped
+
+/// "Start Service" with a spinner while `container system start` runs.
+struct StartServiceButton: View {
+    var prominent = false
+    @EnvironmentObject var serviceManager: ServiceManager
+    @State private var isStarting = false
+
+    var body: some View {
+        if prominent {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button {
+            isStarting = true
+            Task {
+                await serviceManager.startService()
+                isStarting = false
+            }
+        } label: {
+            if isStarting { ProgressView().controlSize(.small) } else { Text("Start Service") }
+        }
+        .disabled(isStarting)
+    }
+}
+
+/// Top of container and machine pages while the container service is
+/// down. The page stays open with its last known state instead of jumping
+/// back to the overview, and says why nothing updates.
+struct ServiceStoppedBanner: View {
+    @EnvironmentObject var serviceManager: ServiceManager
+
+    var body: some View {
+        if !serviceManager.isServiceRunning {
+            HStack(spacing: 10) {
+                Image(systemName: "pause.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Container service stopped")
+                        .font(.callout.weight(.semibold))
+                    Text("Showing the last known state. Terminals, logs and stats resume when the service is running again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                StartServiceButton()
+            }
+            .padding(10)
+            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: AppRadius.small))
+            .padding([.horizontal, .top])
+        }
+    }
+}

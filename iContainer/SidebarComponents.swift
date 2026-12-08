@@ -66,7 +66,7 @@ struct ContainerRowView: View {
     let onNavigateToTab: (Int) -> Void
     let onEditSettings: () -> Void
     @EnvironmentObject var containerManager: ContainerizationWrapper
-    @State private var showingDeleteConfirmation = false
+    @State private var deleteTarget: Container?
     @State private var showingStopConfirmation = false
     @State private var isDeleting = false
 
@@ -153,7 +153,7 @@ struct ContainerRowView: View {
                 },
                 onDelete: {
                     if SettingsManager.shared.confirmDelete {
-                        showingDeleteConfirmation = true
+                        deleteTarget = container
                     } else {
                         isDeleting = true
                         Task {
@@ -164,17 +164,12 @@ struct ContainerRowView: View {
                 }
             )
         }
-        .confirmationDialog("Delete Container?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                isDeleting = true
-                Task {
-                    await containerManager.deleteContainer(containerId: container.id)
-                    isDeleting = false
-                }
+        .containerDeleteConfirmation(target: $deleteTarget) { container, volumes in
+            isDeleting = true
+            Task {
+                await containerManager.deleteContainer(containerId: container.id, alsoDeletingVolumes: volumes)
+                isDeleting = false
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Are you sure you want to delete the container \"\(container.name)\"? This action cannot be undone.")
         }
         .alert(isPresented: $showingStopConfirmation) {
             Alert(

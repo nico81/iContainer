@@ -21,12 +21,29 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   selected row takes the whole selection. The copy starts only when you
   drop, with progress and Cancel in the browser.
 
+- **Boot log.** The container *Logs* tab has an *Output / Boot* switch:
+  *Boot* shows the kernel and init log of the container's VM
+  (`container logs --boot`), also for stopped containers. *Explain* works
+  on it too.
+- **Delete anonymous volumes with their container.** Deleting a container
+  that owns anonymous volumes (`-v /path` without a name) now offers
+  *Delete Container and Its Volume* (the default) or *Delete Container
+  Only*; the CLI alone leaves them behind with a UUID for a name. Named
+  volumes and volumes other containers use are never touched.
+- **Clear "service stopped" state.** When the container service stops,
+  container and machine pages stay open with their last known state and a
+  banner with *Start Service*, instead of jumping back to the overview.
+  Shell tabs say the service is stopped and offer to start it; logs keep
+  their last lines, pause, and resume on their own.
+
 ### Changed
 - **Stats read the CLI's JSON.** CPU comes from `cpuUtilization` and
   memory, network and disk figures from exact byte counts, for single
   containers and the service totals; older CLIs fall back to the table.
 - A container's DNS card now shows *Network gateway (automatic)* when it
   has no explicit nameservers, instead of a generic note.
+- A failed log refresh keeps the lines already shown (it used to replace
+  them with "No logs available") and says it's retrying.
 
 ### Fixed
 - Stopping the container service left the last machines, image count,

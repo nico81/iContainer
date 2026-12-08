@@ -499,14 +499,18 @@ struct ContentView: View {
             // from sidebar / menu bar / Container menu), fall back to the
             // overview so the detail pane doesn't show a "cannot load"
             // error for a container that no longer exists.
-            guard case .container(let target) = selection else { return }
+            // While the service is down the lists are emptied on purpose;
+            // keep the page open (it shows a "service stopped" banner).
+            guard serviceManager.isServiceRunning,
+                  case .container(let target) = selection else { return }
             if !newContainers.contains(where: { $0.id == target.id }) {
                 selection = nil
             }
         }
         .onChange(of: containerManager.machines) { _, newMachines in
             // Same fallback for a machine deleted while it was selected.
-            guard case .machine(let target) = selection else { return }
+            guard serviceManager.isServiceRunning,
+                  case .machine(let target) = selection else { return }
             if !newMachines.contains(where: { $0.id == target.id }) {
                 selection = nil
             }
@@ -517,27 +521,12 @@ struct ContentView: View {
         .onReceive(appNavigation.$containerCommandRequest.compactMap { $0 }) { request in
             handleContainerCommand(request.command)
         }
-        .confirmationDialog(
-            "Delete Container?",
-            isPresented: Binding(
-                get: { commandDeleteTarget != nil },
-                set: { if !$0 { commandDeleteTarget = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: commandDeleteTarget
-        ) { target in
-            Button("Delete", role: .destructive) {
-                let id = target.id
-                Task {
-                    await containerManager.deleteContainer(containerId: id)
-                }
-                commandDeleteTarget = nil
+        .containerDeleteConfirmation(target: $commandDeleteTarget) { container, volumes in
+            let id = container.id
+            Task {
+                await containerManager.deleteContainer(containerId: id, alsoDeletingVolumes: volumes)
             }
-            Button("Cancel", role: .cancel) {
-                commandDeleteTarget = nil
-            }
-        } message: { target in
-            Text("Are you sure you want to delete the container \"\(target.name)\"? This action cannot be undone.")
+            commandDeleteTarget = nil
         }
         .alert(
             "Stop Container?",
