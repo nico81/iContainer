@@ -3,6 +3,16 @@
     <channel>
         <title>iContainer</title>
         <item>
+            <title>2.8.0</title>
+            <pubDate>Tue, 08 Dec 2026 19:06:01 +0100</pubDate>
+            <link>https://github.com/nico81/iContainer</link>
+            <sparkle:version>29</sparkle:version>
+            <sparkle:shortVersionString>2.8.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/nico81/iContainer/releases/download/v2.8.0/iContainer-v2.8.0.dmg" length="30319924" type="application/octet-stream" sparkle:edSignature="8SGexHJfhXPiMLssuFQE8wwirayFa5NUiN9Z8nYEgR5BSIV7RHYLPB98t9ZIMueAJsV2IULIvJBZnart89OeCA=="/>
+        </item>
+        <item>
             <title>2.7.0</title>
             <pubDate>Wed, 18 Nov 2026 09:27:11 +0100</pubDate>
             <link>https://github.com/nico81/iContainer</link>
@@ -21,16 +31,6 @@
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <enclosure url="https://github.com/nico81/iContainer/releases/download/v2.6.0/iContainer-v2.6.0.dmg" length="27268947" type="application/octet-stream" sparkle:edSignature="5ZIlHP4O6CNoAVA/rGOb0aZzKZYfnavvymeoSrJlVvkKYaNGsEvNvcGcz9zWd4f1n8/3xIzO2hjX2qSOzQCaCg=="/>
-        </item>
-        <item>
-            <title>2.5.0</title>
-            <pubDate>Mon, 19 Oct 2026 15:57:56 +0200</pubDate>
-            <link>https://github.com/nico81/iContainer</link>
-            <sparkle:version>26</sparkle:version>
-            <sparkle:shortVersionString>2.5.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/nico81/iContainer/releases/download/v2.5.0/iContainer-v2.5.0.dmg" length="27134370" type="application/octet-stream" sparkle:edSignature="AqLyf6Jwxt+x2Ds/NcK6YX8e2uhM923lcGm1bYJTRK6phSe/K6u7Ct4Ckoj3/7tNkOSkkBjv9T1jruwNzJBxAg=="/>
         </item>
     </channel>
 </rss>

@@ -1,6 +1,6 @@
 cask "icontainer" do
-  version "2.7.0"
-  sha256 "32b7598423398461f2c9b834628ce147c193f9426bbb812f0db63103020e4c9d"
+  version "2.8.0"
+  sha256 "b904638dac57312235864eeb4f4679d0bb8d8a51782609f8fbc4275eea8e9219"
 
   url "https://github.com/nico81/iContainer/releases/download/v#{version}/iContainer-v#{version}.dmg"
   name "iContainer"
