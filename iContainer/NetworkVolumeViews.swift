@@ -740,6 +740,7 @@ struct VolumeContentsBrowser: View {
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
     @State private var preview: VolumeFileOperations.Preview?
+    @State private var hoveredEntry: String?
 
     /// Files waiting for a Replace / Skip decision.
     private struct PendingUpload {
@@ -809,7 +810,7 @@ struct VolumeContentsBrowser: View {
                 Spacer()
             }
             if access != nil {
-                Text("Double-click a folder to open it or a file to preview it. Drop files from the Finder to copy them in; they get the owner of the folder they land in.")
+                Text("Double-click a folder to open it or a file to preview it. Drop files from the Finder to copy them in (they get the owner of the folder they land in), or drag items out to the Finder to copy them to the Mac.")
                     .font(.caption2).foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -984,6 +985,9 @@ struct VolumeContentsBrowser: View {
                         if entry.id != visibleEntries.last?.id { Divider().opacity(0.5) }
                     }
                 }
+                // Drag rows to the Finder; dragging a selected row takes
+                // the whole selection. Copies start only on drop.
+                .background(FinderDragSource { itemsForDragAtMouseDown() })
             }
         }
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: AppRadius.small))
@@ -1026,6 +1030,9 @@ struct VolumeContentsBrowser: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { open(entry) }
         .onTapGesture { select(entry) }
+        .onHover { inside in
+            if inside { hoveredEntry = entry.name } else if hoveredEntry == entry.name { hoveredEntry = nil }
+        }
         .contextMenu { contextMenu(for: entry) }
         .onDrop(of: [.fileURL], isTargeted: Binding(
             get: { dropTargetFolder == entry.name },
@@ -1083,6 +1090,24 @@ struct VolumeContentsBrowser: View {
             if let result = await files.preview(entry.name, in: currentPath, access: access) {
                 preview = result
             }
+        }
+    }
+
+    /// What a drag starting now would carry: the row under the mouse, or
+    /// the whole selection when that row is selected (Finder behaviour).
+    private func itemsForDragAtMouseDown() -> [VolumeDragItem] {
+        guard let name = hoveredEntry else { return [] }
+        return dragItems(selection.contains(name) ? selectedNames : [name])
+    }
+
+    /// The entries for a drag out to the Finder; none while the volume
+    /// can't be read.
+    private func dragItems(_ names: [String]) -> [VolumeDragItem] {
+        guard let access, !isLoading else { return [] }
+        let byName = Dictionary(visibleEntries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        return names.compactMap { name in
+            guard let entry = byName[name], !(entry.isSymlink && !entry.isDirectory && entry.linkTarget == nil) else { return nil }
+            return VolumeDragItem(id: name, isDirectory: entry.isDirectory, relativeDirectory: currentPath, access: access, operations: files)
         }
     }
 
@@ -1258,5 +1283,129 @@ struct VolumeFilePreviewSheet: View {
         }
         .padding(24)
         .frame(width: 720, height: 560)
+    }
+}
+
+// MARK: - Drag to the Finder
+
+/// Starts AppKit file-promise drags from the volume list. SwiftUI's
+/// `Transferable` drags were tried first: on macOS 27.2 they exported every
+/// item twice (a full copy out of the volume each time) and multi-item
+/// drags never reached the Finder. This view takes no clicks; it watches
+/// the window's mouse events and, when a press inside its bounds turns into
+/// a drag, starts a session with one `NSFilePromiseProvider` per item.
+struct FinderDragSource: NSViewRepresentable {
+    /// Evaluated on mouse-down; an empty result means no drag.
+    var itemsAtMouseDown: () -> [VolumeDragItem]
+
+    func makeNSView(context: Context) -> FinderDragSourceView {
+        let view = FinderDragSourceView()
+        view.itemsAtMouseDown = itemsAtMouseDown
+        return view
+    }
+
+    func updateNSView(_ view: FinderDragSourceView, context: Context) {
+        view.itemsAtMouseDown = itemsAtMouseDown
+    }
+}
+
+final class FinderDragSourceView: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
+    var itemsAtMouseDown: () -> [VolumeDragItem] = { [] }
+    private var monitor: Any?
+    private var pressEvent: NSEvent?
+    private var pressItems: [VolumeDragItem] = []
+    private nonisolated let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            self?.handle(event)
+            return event
+        }
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard event.window === window else { return }
+        switch event.type {
+        case .leftMouseDown:
+            pressEvent = nil
+            pressItems = []
+            guard !event.modifierFlags.contains(.control),
+                  bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+            let items = itemsAtMouseDown()
+            guard !items.isEmpty else { return }
+            pressEvent = event
+            pressItems = items
+        case .leftMouseDragged:
+            guard let press = pressEvent else { return }
+            let dx = event.locationInWindow.x - press.locationInWindow.x
+            let dy = event.locationInWindow.y - press.locationInWindow.y
+            guard dx * dx + dy * dy > 16 else { return }
+            let items = pressItems
+            pressEvent = nil
+            pressItems = []
+            beginDrag(items, from: press)
+        default:
+            pressEvent = nil
+            pressItems = []
+        }
+    }
+
+    private func beginDrag(_ items: [VolumeDragItem], from press: NSEvent) {
+        let location = convert(press.locationInWindow, from: nil)
+        let draggingItems = items.enumerated().map { index, item -> NSDraggingItem in
+            let type: UTType = item.isDirectory
+                ? .folder
+                : UTType(filenameExtension: (item.id as NSString).pathExtension) ?? .data
+            let provider = NSFilePromiseProvider(fileType: type.identifier, delegate: self)
+            provider.userInfo = item
+            let draggingItem = NSDraggingItem(pasteboardWriter: provider)
+            let offset = CGFloat(min(index, 4)) * 6
+            draggingItem.setDraggingFrame(NSRect(x: location.x - 16 + offset, y: location.y - 16 + offset, width: 32, height: 32),
+                                          contents: NSWorkspace.shared.icon(for: type))
+            return draggingItem
+        }
+        beginDraggingSession(with: draggingItems, event: press, source: self)
+    }
+
+    // NSDraggingSource: copy out to other apps only, never onto our own list.
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
+    }
+
+    // NSFilePromiseProviderDelegate (called on `promiseQueue`).
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+        (provider.userInfo as? VolumeDragItem)?.id ?? "Untitled"
+    }
+
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+        nonisolated(unsafe) let completion = completionHandler
+        guard let item = provider.userInfo as? VolumeDragItem else {
+            completion(CocoaError(.fileWriteUnknown))
+            return
+        }
+        Task { @MainActor in
+            do {
+                try await item.write(to: url)
+                completion(nil)
+            } catch {
+                completion(error)
+            }
+        }
+    }
+
+    nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+        promiseQueue
     }
 }

@@ -386,11 +386,15 @@ final class VolumeFileOperations: ObservableObject {
 
     // MARK: Download
 
-    func download(_ names: [String], from relativeDirectory: String, to destination: URL, access: VolumeFileCommands.Access) async -> Bool {
+    /// Copies `names` out of `relativeDirectory` into the Mac folder
+    /// `destination`. `forDrag` words the status for a Finder drag (the
+    /// destination is a private staging folder, so nothing to reveal).
+    func download(_ names: [String], from relativeDirectory: String, to destination: URL, access: VolumeFileCommands.Access, forDrag: Bool = false) async -> Bool {
         guard !names.isEmpty, let cli = cliPath() else { return false }
         clearMessages()
         let directory = VolumeFileCommands.directory(access, relativeDirectory)
-        activity = Activity(title: "Saving \(Self.describe(names)) to \(destination.lastPathComponent)…", bytesDone: 0, bytesTotal: nil, cancellable: true)
+        activity = Activity(title: forDrag ? "Copying \(Self.describe(names)) to the Finder…" : "Saving \(Self.describe(names)) to \(destination.lastPathComponent)…",
+                            bytesDone: 0, bytesTotal: nil, cancellable: true)
         let job = VolumeTransferJob()
         self.job = job
         let producer = (executable: cli,
@@ -405,7 +409,9 @@ final class VolumeFileOperations: ObservableObject {
 
         guard let output else { return false }
         if job.isCancelled {
-            statusMessage = "Save cancelled. Files already written to \(destination.lastPathComponent) may be incomplete."
+            statusMessage = forDrag
+                ? "Copy to the Finder cancelled."
+                : "Save cancelled. Files already written to \(destination.lastPathComponent) may be incomplete."
             return false
         }
         guard output.producerStatus == 0, output.consumerStatus == 0 else {
@@ -413,9 +419,47 @@ final class VolumeFileOperations: ObservableObject {
             errorMessage = VolumeFileCommands.errorSummary(detail, fallback: "Saving to the Mac failed.")
             return false
         }
-        statusMessage = "Saved \(Self.describe(names)) to \(destination.lastPathComponent) (\(Self.format(output.bytes)))."
-        revealURLs = names.map { destination.appendingPathComponent($0) }
+        if forDrag {
+            statusMessage = "Copied \(Self.describe(names)) to the Finder (\(Self.format(output.bytes)))."
+        } else {
+            statusMessage = "Saved \(Self.describe(names)) to \(destination.lastPathComponent) (\(Self.format(output.bytes)))."
+            revealURLs = names.map { destination.appendingPathComponent($0) }
+        }
         return true
+    }
+
+    // MARK: Drag to the Finder
+
+    /// Copies one entry into a fresh staging folder for a Finder drop and
+    /// returns its URL there. Waits for any running transfer first: a drag
+    /// of several items asks for them one by one, and this object runs one
+    /// job at a time.
+    func stageForDrag(_ name: String, from relativeDirectory: String, access: VolumeFileCommands.Access) async throws -> URL {
+        while isBusy {
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        let folder = try Self.makeDragStagingFolder()
+        guard await download([name], from: relativeDirectory, to: folder, access: access, forDrag: true) else {
+            try? FileManager.default.removeItem(at: folder)
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: errorMessage ?? statusMessage ?? "The copy failed."])
+        }
+        return folder.appendingPathComponent(name)
+    }
+
+    /// `$TMPDIR/iContainer-Drag/<uuid>/`. Staging folders older than a day
+    /// are removed on the way (the Finder copies out of them on drop).
+    nonisolated static func makeDragStagingFolder() throws -> URL {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("iContainer-Drag", isDirectory: true)
+        if let old = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey]) {
+            let cutoff = Date().addingTimeInterval(-86_400)
+            for url in old where ((try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast) < cutoff {
+                try? fm.removeItem(at: url)
+            }
+        }
+        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
     }
 
     // MARK: New folder / delete / preview
@@ -526,6 +570,29 @@ final class VolumeFileOperations: ObservableObject {
 
     nonisolated static func format(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+/// A volume entry dragged out of the browser to the Finder (see
+/// `FinderDragSource`). Nothing is copied until the Finder asks for it.
+nonisolated struct VolumeDragItem: Identifiable, Sendable {
+    let id: String
+    let isDirectory: Bool
+    let relativeDirectory: String
+    let access: VolumeFileCommands.Access
+    let operations: VolumeFileOperations
+
+    /// Streams the entry out of the volume and moves it to `url`, the path
+    /// the Finder picked for the promised file.
+    @MainActor
+    func write(to url: URL) async throws {
+        let staged = try await operations.stageForDrag(id, from: relativeDirectory, access: access)
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: staged)
+        } else {
+            try FileManager.default.moveItem(at: staged, to: url)
+        }
     }
 }
 

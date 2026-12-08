@@ -16,6 +16,11 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   properties are now read as JSON, so nested tables and lists display
   cleanly.
 
+- **Drag files out of a volume.** In the volume browser, drag a file or
+  folder to the Finder (or the Desktop) to copy it to the Mac; dragging a
+  selected row takes the whole selection. The copy starts only when you
+  drop, with progress and Cancel in the browser.
+
 ### Changed
 - **Stats read the CLI's JSON.** CPU comes from `cpuUtilization` and
   memory, network and disk figures from exact byte counts, for single
