@@ -36,6 +36,13 @@ The format follows Keep a Changelog, and versions use semantic versioning:
   Shell tabs say the service is stopped and offer to start it; logs keep
   their last lines, pause, and resume on their own.
 
+- **"Newer CLI than tested" notice.** When the installed Apple container
+  CLI is newer than the release this version of iContainer was verified
+  with (1.7.1), the home screen and the Service page say so: some output
+  may not be read correctly, with a link to report issues. *Dismiss*
+  remembers the version, so it returns only for an even newer CLI. The
+  Service page always shows the tested version.
+
 ### Changed
 - **Stats read the CLI's JSON.** CPU comes from `cpuUtilization` and
   memory, network and disk figures from exact byte counts, for single

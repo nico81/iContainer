@@ -257,3 +257,46 @@ struct ServiceStoppedBanner: View {
         }
     }
 }
+
+// MARK: - CLI newer than tested
+
+/// Dismissible note shown when the installed `container` CLI is newer than
+/// `CLICompatibility.maxTestedCLIVersion`. Non-blocking; dismissing
+/// remembers the version, so a later CLI brings it back.
+struct CLICompatibilityBanner: View {
+    @EnvironmentObject var releaseChecker: ContainerReleaseChecker
+
+    var body: some View {
+        if releaseChecker.showsCompatibilityWarning, let installed = releaseChecker.installedVersion {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Newer container CLI than iContainer was tested with")
+                        .font(.subheadline.weight(.semibold))
+                    Text("iContainer was tested up to container CLI \(CLICompatibility.maxTestedCLIVersion). You have \(installed): some information read from the CLI may be missing or wrong. If something looks off, please report it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 12) {
+                        Button("Report an Issue") { NSWorkspace.shared.open(CLICompatibility.issuesURL) }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                        Button("Dismiss") { releaseChecker.dismissCompatibilityWarning() }
+                            .controlSize(.small)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppRadius.small))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.small)
+                    .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+            )
+        }
+    }
+}
+

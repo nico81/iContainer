@@ -84,6 +84,7 @@ struct ServiceDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 serviceHeader
+                CLICompatibilityBanner()
                 
                 if let details = serviceManager.serviceDetails {
                     // Version Info
@@ -92,6 +93,7 @@ struct ServiceDetailView: View {
                         if let clientVersion = details.clientVersion {
                             DetailRow(label: "CLI", value: versionText(clientVersion, build: details.clientBuild, appName: nil))
                         }
+                        DetailRow(label: "Tested with iContainer", value: "CLI up to \(CLICompatibility.maxTestedCLIVersion)")
                         if details.hasVersionMismatch {
                             HStack(spacing: 8) {
                                 Image(systemName: "exclamationmark.triangle.fill")

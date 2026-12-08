@@ -60,6 +60,7 @@ struct WelcomeDashboardView: View {
                 if releaseChecker.isUpdateAvailable {
                     updateAvailableBanner
                 }
+                CLICompatibilityBanner()
                 metrics
                 actions
                 availableSection
